@@ -1,6 +1,6 @@
 {
   "_note": "Réglages relevés sur l'interface de la PAC. À mettre à jour à chaque modification, sinon l'analyse compare à de mauvaises valeurs.",
-  "_maj": "2026-11-25",
+  "_maj": "2026-11-29",
   "loi_eau": {
     "plancher": {
       "ext_froid": -10,
@@ -25,7 +25,8 @@
           "valeur": 0
         }
       ],
-      "_decalage": "Leaving Water Offset de la zone principale (plancher), climate.leaving_water_offset dans HA. Historique : la loi en vigueur à chaque minute = loi + dernière valeur dont « depuis » est passé. Appliqué le 2026-10-09 à 17:46 (chute de lw_main dans HA)."
+      "_decalage": "Leaving Water Offset de la zone principale (plancher), climate.leaving_water_offset dans HA. Historique : la loi en vigueur à chaque minute = loi + dernière valeur dont « depuis » est passé. Appliqué le 2026-10-09 à 17:46 (chute de lw_main dans HA).",
+      "_decalage_auto": "Depuis le 2026-11-29, l'automatisation HA « PAC - Recharge plancher - Veille de jour rouge » met le décalage plancher à +3 et la consigne Madoka à 22 °C de 22 h à 05:58 la nuit qui précède un jour rouge Tempo, puis remet le décalage à 0 dans tous les cas (05:58, rattrapages à 06:30, 09:00, au démarrage de HA et à 22 h) et la Madoka à 21,5 °C si elle est encore à 22. Ces nuits-là ne sont pas notées dans « decalage » : les repérer par la couleur RTE du lendemain."
     },
     "radiateurs": {
       "ext_froid": -10,
