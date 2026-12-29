@@ -1,6 +1,6 @@
 ---
 name: analyse-pac
-description: Analyse la régulation de la pompe à chaleur Daikin Altherma (boucle compresseur, lois d'eau plancher et radiateurs, modulation, ΔT, débit, COP, cycles, ECS, dégivrages) à partir de l'historique Home Assistant, puis propose des réglages argumentés. À utiliser quand l'utilisateur demande d'analyser sa PAC, son chauffage, sa régulation, son COP, ses lois d'eau, ou s'il trouve un comportement bizarre (« la PAC ne monte pas », « l'eau n'est pas à la consigne »…).
+description: Analyse la régulation de la pompe à chaleur Daikin Altherma à partir de l'historique Home Assistant, puis propose des réglages. À utiliser quand l'utilisateur veut analyser sa PAC, son chauffage, son COP, ses lois d'eau, ses cycles, son ECS ou ses dégivrages, trouve un comportement bizarre (« la PAC ne monte pas », « l'eau n'est pas à la consigne »…) ou annonce un réglage modifié sur la PAC.
 argument-hint: "[durée, ex. 24h, 3j, ou « depuis 18h »]"
 ---
 
@@ -17,8 +17,10 @@ ESPAltherma et publiée dans Home Assistant. Voir le `CLAUDE.md` du dépôt pour
   Si l'utilisateur annonce un changement de réglage, mettre ce fichier à jour (avec `_maj`).
   Un décalage (offset) se note en **historique** (`decalage: [{"depuis", "valeur"}]`), sans effacer
   les entrées précédentes, pour que les périodes antérieures restent jugées avec l'ancien décalage ;
-  l'heure exacte se lit à la chute de `lw_main` / `lw_add` dans HA.
-- Répondre en français, en commençant par le verdict, puis les chiffres qui le justifient.
+  l'heure exacte se lit à la chute de `lw_main` / `lw_add` dans HA. Ne pas y noter le +3 automatique
+  du plancher les nuits de veille de jour rouge Tempo (`_decalage_auto`) : le script l'ignore et le
+  compte dans `modulation_plancher`.
+- Répondre en français.
 
 ## 1. Collecter
 
@@ -63,9 +65,8 @@ haute pression) la rejoigne.
 - Minimum mécanique : **20 Hz**. En dessous des besoins, il ne peut que s'arrêter.
 - **Plancher relevé par temps froid** : quand l'évaporation passe sous 0 °C (en pratique sous ~3 °C
   dehors), l'unité extérieure ne descend plus à 20 Hz et reste vers **32 Hz** (~2,1 kW électriques),
-  même quand la condensation dépasse sa cible de plusieurs K. Du 11 au 25/11/2026, quand
-  `tc > tc_cib + 2` : 32 Hz en médiane entre 0 et 3 °C (2 % du temps de marche à 20 Hz, évaporation
-  moyenne −2,7 °C), contre 20 Hz au-dessus de 3 °C (59 à 80 % du temps à 20 Hz, évaporation positive).
+  même quand la condensation dépasse sa cible de plusieurs K. Mesuré du 11 au
+  25/11/2026 ; au-dessus de 3 °C dehors, le compresseur redescend bien à 20 Hz.
   Protection de la machine, non réglable. Conséquence : par temps froid, si la maison demande moins que
   ces 32 Hz, l'eau monte jusqu'au seuil d'arrêt (consigne radiateurs + ~3,5 K avec [9-04] à 2) et la
   PAC s'arrête 7-8 min (cas du 25/11/2026 à 05:45). Ce n'est pas un défaut de modulation ; des cycles
@@ -84,7 +85,8 @@ haute pression) la rejoigne.
   (`pics_a_6C_ou_plus`, `pics_suivis_d_un_arret_sous_7_min`). Du 11 au 18/11/2026 : 28 pics, dont 12 à
   6 °C ou plus ; le 14/11, évaporation jusqu'à −10 °C pour 6-7,6 °C dehors, détendeur à 46-48 pas.
 - `temps_au_minimum_%` élevé et `demarrages` nombreux en mi-saison = PAC surdimensionnée pour le
-  besoin du moment : la baisse de la loi d'eau (point doux) est le premier levier.
+  besoin du moment : baisser la loi radiateurs (point doux) améliore le COP
+  mais raccourcit les cycles ; contre les démarrages, suivre les leviers du point suivant.
 - Cycles courts : moins de ~20 min de marche ou plus de ~1,5 démarrage par heure de marche.
   Mécanisme observé le 2026-10-10 (11 °C dehors, loi radiateurs −6) : démarrage à 28 Hz, 20 Hz au
   bout de ~5 min, l'eau monte jusqu'à la consigne radiateurs **+2,2 K**, arrêt, puis **7 min d'arrêt
@@ -96,7 +98,8 @@ haute pression) la rejoigne.
   Remonter la loi plancher n'a d'intérêt que si le bas n'est pas déjà au-dessus de la consigne.
   Lire `par_temperature_exterieure` (`demarrages_par_h_marche`, `cycles_moins_10_min`) et
   `eau_moins_consigne_rad_a_l_arret` : du 11 au 18/11/2026, 3,5 démarrages/h entre 12 et 15 °C contre
-  1,1 ou moins sous 9 °C, arrêt à la consigne +2,5 K alors que [9-04] vaut 1.
+  1,1 ou moins sous 9 °C, arrêt à la consigne +2,5 K avec [9-04] à 1 (valeur en vigueur :
+  `surmodulation_9_04` dans `reglages.json`).
 - Refoulement durablement > 90 °C ou sous-refroidissement > 15 K hors transitoire : à signaler
   (charge de fluide, détendeur) — c'est du ressort d'un frigoriste, ne pas proposer de réglage.
 
@@ -105,9 +108,11 @@ haute pression) la rejoigne.
 - La PAC produit à la **consigne la plus haute**, celle des **radiateurs** (`lw_add`, zone additionnelle) ;
   la vanne M1S redescend l'eau pour le **plancher** (`lw_main`, zone principale). **C'est donc la loi
   radiateurs qui fixe le COP.** Le plancher n'a d'effet sur le compresseur que via le besoin.
-- `modulation_*` = consigne réelle − loi théorique. Proche de 0 → la modulation (±5 K réglée) n'agit
-  pas ; nettement positive → la Madoka réclame plus que la loi (loi trop basse ou consigne pièce
-  haute) ; négative → loi trop haute, la modulation rattrape.
+- `modulation_*` = consigne réelle − loi théorique. **Plancher** : proche de 0 → la modulation (±5 K
+  réglée) n'agit pas ; nettement positive → la Madoka réclame plus que la loi (loi trop basse ou
+  consigne pièce haute) ; négative → loi trop haute, la modulation rattrape. **Radiateurs** : la
+  Madoka n'agit pas sur eux ; un écart durable fait d'abord vérifier le décalage noté dans
+  `reglages.json`.
 - Juger une loi **par tranche de température extérieure** : la pente se corrige au point froid
   (−10 °C), le décalage en mi-saison au point doux (+20 °C). Une tranche ne renseigne que sur le
   point de la droite le plus proche.
@@ -151,7 +156,8 @@ Recommandations de loi d'eau :
   = ±20 % à 2 K). Juger le COP sur plusieurs jours, et l'inscrire dans la tendance par tranche
   d'extérieur plutôt que sur une valeur isolée.
 - **Biais de sondes** : compresseur arrêté, pompe en marche, R1T lit 0,3-0,4 K de moins que R4T
-  (`ecart_repos_r1t_r4t`, mesuré à chaque analyse sur les fins d'arrêt). Le COP brut est donc
+  (`ecart_repos_r1t_r4t`, mesuré sur les fins d'arrêt ; sous 20 arrêts mesurables, cet écart et les COP
+  corrigés valent `null` : le dire). Le COP brut est donc
   probablement sous-estimé d'environ 15 % à 2 K de ΔT, et il paraît à tort meilleur par grand froid,
   où le ΔT est plus grand. Citer `cop_chauffage` **et** `cop_chauffage_corrige` ; le corrigé reste
   une estimation (une perte réelle dans l'unité peut expliquer une part de l'écart).

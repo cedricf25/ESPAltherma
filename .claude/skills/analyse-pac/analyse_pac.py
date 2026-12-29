@@ -410,8 +410,8 @@ def analyser(debut, fin):
         indices.append("APPOINT ÉLECTRIQUE : le BUH s'est enclenché sur la période.")
     mr = [v for v in sel(mod_rad, chauffage) if v is not None]
     if mr and max(abs(x) for x in mr) > 0.8:
-        indices.append(f"MODULATION : consigne radiateurs décalée de la loi entre {min(mr):+.1f} et {max(mr):+.1f} K "
-                       f"(max réglé ±{reg['modulation_max']}).")
+        indices.append(f"RADIATEURS : consigne décalée de la loi entre {min(mr):+.1f} et {max(mr):+.1f} K "
+                       f"→ vérifier le décalage noté dans reglages.json.")
 
     # Eau au moment où le compresseur s'arrête, hors dégivrage et chauffe ECS
     eau_a_l_arret = [ecart_eau[d + l - 1] for d, l in runs
@@ -530,9 +530,9 @@ def main():
     p.add_argument("--debut")
     p.add_argument("--fin")
     a = p.parse_args()
-    loc = datetime.now().astimezone().tzinfo
-    fin = datetime.fromisoformat(a.fin).replace(tzinfo=loc) if a.fin else datetime.now(timezone.utc)
-    debut = datetime.fromisoformat(a.debut).replace(tzinfo=loc) if a.debut else fin - timedelta(hours=a.heures)
+    # astimezone() sur une date sans fuseau : heure locale à cette date (été ou hiver)
+    fin = datetime.fromisoformat(a.fin).astimezone() if a.fin else datetime.now(timezone.utc)
+    debut = datetime.fromisoformat(a.debut).astimezone() if a.debut else fin - timedelta(hours=a.heures)
     json.dump(analyser(debut.astimezone(timezone.utc), fin.astimezone(timezone.utc)),
               sys.stdout, ensure_ascii=False, indent=1)
     print()
